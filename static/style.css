@@ -179,7 +179,7 @@ pre {
 
 /* ===== Dashboard estilo FEMSA ===== */
 :root {
-  --femsa-rojo: #9D2736;
+    --femsa-rojo: #722D37;
 }
 
 .dash-header h2 { font-size: 2rem; margin: 0; color: #111; }
@@ -220,3 +220,6 @@ pre {
 @media (max-width: 900px) {
   .dash-grid { grid-template-columns: 1fr; }
 }
+body { background: #FAF5F7; }
+.topbar { background: #4C0220; border-bottom: 4px solid #E098AC; }
+#g-pais .choroplethlocation { cursor: pointer; }

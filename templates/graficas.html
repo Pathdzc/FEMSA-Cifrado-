@@ -67,7 +67,7 @@
     <div id="g-so"></div>
   </div>
   <div class="dash-card ancho">
-    <h3>Por país</h3>
+    <h3>% de equipos no cifrados por país</h3>
     <div id="g-pais"></div>
   </div>
 </div>
@@ -84,18 +84,18 @@
   const datos = {{ datos | tojson }};
 
   const colores = {
-    "No cifrado": "#9D2736",
-    "Cifrado fuera de política": "#D9939B",
-    "Sin visibilidad": "#6b6b6b",
-    "Cifrado, política sin verificar": "#bdbdbd",
-    "Cumple": "#2b2b2b"
+    "No cifrado": "#4C0220",
+    "Cifrado fuera de política": "#E098AC",
+    "Sin visibilidad": "#463E4A",
+    "Cifrado, política sin verificar": "#ABBDCE",
+    "Cumple": "#5E86AD"
   };
 
   const coloresReglas = {
-    "Sí": "#8c8c8c",
-    "No": "#9D2736",
-    "Sin información": "#c4c4c4",
-    "No aplica": "#e8e8e8"
+    "Sí": "#5E86AD",
+    "No": "#722D37",
+    "Sin información": "#B98589",
+    "No aplica": "#F3E9EC"
   };
 
   const base = {
@@ -103,18 +103,19 @@
     plot_bgcolor: "rgba(0,0,0,0)",
     font: { family: "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif", color: "#555", size: 13 },
     margin: { t: 40, r: 10, b: 40, l: 50 },
-    legend: { orientation: "h", y: 1.15 }
+    legend: { orientation: "h", y: 1.15, traceorder: "normal" }
   };
   const config = { displayModeBar: false, responsive: true };
 
+  const ordenEstados = Object.keys(colores).filter(e => datos.estados.labels.includes(e));
   Plotly.newPlot("g-estados", [{
     type: "pie",
-    labels: datos.estados.labels,
-    values: datos.estados.values,
+    labels: ordenEstados,
+    values: ordenEstados.map(e => datos.estados.values[datos.estados.labels.indexOf(e)]),
     hole: 0.55,
     sort: false,
     textinfo: "percent",
-    marker: { colors: datos.estados.labels.map(e => colores[e] || "#999") }
+    marker: { colors: ordenEstados.map(e => colores[e]) }
   }], { ...base, showlegend: true, height: 380 }, config);
 
   function barrasApiladas(id, categorias, estados, alto) {
@@ -137,7 +138,61 @@
   }
 
   barrasApiladas("g-so", datos.por_so.sistemas, datos.por_so.estados, 380);
-  barrasApiladas("g-pais", datos.por_pais.paises, datos.por_pais.estados, 420);
+    const iso = {
+    "Argentina": "ARG", "Brasil": "BRA", "Colombia": "COL", "Uruguay": "URY",
+    "Venezuela": "VEN", "México": "MEX", "Costa Rica": "CRI", "Guatemala": "GTM",
+    "Nicaragua": "NIC", "Panamá": "PAN"
+  };
+
+  const p = datos.por_pais;
+  const filas = p.paises.map((pais, i) => {
+    const total = Object.values(p.estados).reduce((s, arr) => s + arr[i], 0);
+    const noCif = (p.estados["No cifrado"] || [])[i] || 0;
+    return { pais, total, noCif, pct: total ? 100 * noCif / total : 0 };
+  }).filter(f => iso[f.pais]);
+
+  Plotly.newPlot("g-pais", [{
+    type: "choropleth",
+    locationmode: "ISO-3",
+    locations: filas.map(f => iso[f.pais]),
+    z: filas.map(f => f.pct),
+    text: filas.map(f => `${f.pais}<br>${f.noCif} de ${f.total} equipos sin cifrar`),
+    hovertemplate: "%{text}<br>%{z:.1f}% no cifrado<extra></extra>",
+    colorscale: [[0, "#F9D8E1"], [0.5, "#E098AC"], [1, "#4C0220"]],
+    marker: { line: { color: "#ffffff", width: 0.8 } },
+    colorbar: { title: "% no cifrado", ticksuffix: "%" }
+  }], {
+    ...base,
+    height: 520,
+    dragmode: "pan",
+    margin: { t: 10, r: 10, b: 10, l: 10 },
+    geo: {
+      projection: { type: "mercator" },
+      lataxis: { range: [-56, 33] },
+      lonaxis: { range: [-118, -34] },
+      showframe: false,
+      showcoastlines: false,
+      showland: true,
+      landcolor: "#EFE7EA",
+      showcountries: true,
+      countrycolor: "#ffffff",
+      bgcolor: "rgba(0,0,0,0)"
+    }
+      }, {
+       responsive: true,
+       scrollZoom: false,
+       displaylogo: false,
+       modeBarButtons: [["zoomInGeo", "zoomOutGeo", "resetGeo"]],
+       topojsonURL: "/static/topojson/"
+     });
+       document.getElementById("g-pais").on("plotly_click", ev => {
+    const codigo = ev.points[0].location;
+    const pais = Object.keys(iso).find(k => iso[k] === codigo);
+    if (!pais) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("pais", pais);
+    window.location.href = url.toString();
+  });
 
   const trazasReglas = Object.keys(coloresReglas).map(r => ({
     type: "bar",
