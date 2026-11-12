@@ -115,9 +115,19 @@
     hole: 0.55,
     sort: false,
     textinfo: "percent",
+    textposition: "inside",
+    insidetextorientation: "horizontal",
+    hovertemplate: "%{label}<br>%{value} equipos (%{percent})<extra></extra>",
     marker: { colors: ordenEstados.map(e => colores[e]) }
-  }], { ...base, showlegend: true, height: 380 }, config);
-
+    }], {
+    ...base,
+    showlegend: true,
+    height: 380,
+    margin: { t: 20, r: 10, b: 20, l: 10 },
+    legend: { orientation: "v", x: 1, y: 0.5, traceorder: "normal" },
+    uniformtext: { minsize: 11, mode: "hide" }
+  }, config);
+  
   function barrasApiladas(id, categorias, estados, alto) {
     const trazas = Object.keys(colores)
       .filter(e => estados[e])
