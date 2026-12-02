@@ -2,9 +2,11 @@
 
 Herramienta local para evaluar el control de cifrado de discos en las laptops de FEMSA.
 
-Hoy esa revisión se hace a mano, cruzando varias fuentes, y toma alrededor de 8 horas. Esta herramienta la automatiza: se carga el archivo de equipos, se arma un universo conciliado (una fila por equipo), se evalúan 14 reglas sobre **todos** los equipos y los resultados se muestran en una aplicación web local. Todo corre dentro de un solo contenedor Docker y **solo lee** la información: no modifica configuraciones, equipos ni datos de FEMSA.
+Hoy esa revisión se hace a mano, cruzando varias fuentes, y toma alrededor de 8 horas. Esta herramienta la automatiza: se carga el archivo de equipos, se arma un universo conciliado (una fila por equipo), se evalúan 14 reglas sobre **todos** los equipos y los resultados se muestran en una aplicación web local con tablas y un dashboard de gráficas. Todo corre dentro de un solo contenedor Docker y **solo lee** la información: no modifica configuraciones, equipos ni datos de FEMSA.
 
 > Los datos del repositorio son **simulados**. Los datos reales están bajo NDA y nunca se suben aquí. Los porcentajes que salen con los datos simulados son producto del azar y no deben leerse como resultados.
+
+**Repositorio:** https://github.com/Pathdzc/FEMSA-Cifrado-
 
 ---
 
@@ -37,7 +39,8 @@ La primera vez tarda unos minutos porque descarga la imagen de Python e instala 
 
 **http://localhost:5000**
 
-(En Codespaces se abre desde la pestaña **Puertos**.)
+- En Mac, si la página sale vacía, usar **http://127.0.0.1:5000**: macOS ocupa el puerto 5000 para el Receptor AirPlay.
+- En Codespaces se abre desde la pestaña **Puertos**.
 
 Para detenerlo: `Ctrl + C` o `docker compose down`.
 
@@ -55,10 +58,18 @@ Abrir **http://localhost:5000**.
 
 ## 5. Cómo usar la aplicación
 
-1. **Dashboard.** Seleccionar un archivo `.csv` o `.xlsx` (máximo 30 MB) y subirlo. Para probar, se puede usar `datos/simulados/equipos_simulados.csv`. Al subirlo, la aplicación lo guarda en `uploads/` y corre la evaluación automáticamente. Después muestra el archivo cargado, filas, columnas, si la estructura es la esperada (25 columnas), equipos únicos, registros repetidos, IDs faltantes y la distribución por estado de control.
+1. **Dashboard.** Seleccionar un archivo `.csv`, `.xlsx` o `.xls` (máximo 30 MB) y subirlo. Para probar, se puede usar `datos/simulados/equipos_simulados.csv`. Al subirlo, la aplicación lo guarda en `uploads/` y corre la evaluación automáticamente. Después muestra el archivo cargado, filas, columnas, si la estructura es la esperada (25 columnas), equipos únicos, registros repetidos, IDs faltantes y la distribución por estado de control.
 2. **Universo.** Tabla con una fila por equipo: estado de control, fuentes donde aparece, reglas que falla y severidad máxima. Se puede filtrar por estado de control, país y sistema operativo.
 3. **Reglas.** Para cada una de las 14 reglas: cuántos equipos dieron Sí, No, Sin información y No aplica, el total evaluado y la severidad si falla.
 4. **Cobertura.** Los chequeos que demuestran que se evaluó el 100% de los registros, cada uno marcado como OK o FALLA.
+5. **Gráficas.** Dashboard interactivo con:
+   - KPIs: total de equipos, % de discos cifrados, % que cumple la política y % sin visibilidad.
+   - Gráfica de los 5 estados de control y gráfica por sistema operativo.
+   - Mapa con el % de equipos no cifrados por país. Al dar clic en un país, todo el dashboard se filtra a ese país.
+   - Resultados por regla, ordenados de mayor a menor severidad.
+   - Filtros por país, sistema operativo y fuente de datos.
+
+   Las gráficas usan Plotly, guardado dentro del proyecto (`static/plotly.min.js` y `static/topojson/`), así que funcionan sin internet.
 
 ## 6. Correr los pasos desde la terminal
 
@@ -69,6 +80,7 @@ Todos los comandos se corren desde la carpeta raíz del proyecto y usan los dato
 | `python scripts/generar_datos_simulados.py` | Vuelve a generar los datos simulados (semilla 42, siempre salen iguales) | `datos/simulados/equipos_simulados.csv` |
 | `python scripts/perfilado.py` | Revisa la calidad del archivo: vacíos, valores raros, duplicados y consistencias. No modifica nada | `salidas/perfilado.md` y `salidas/perfilado_resumen.json` |
 | `python scripts/evaluar.py` | Arma el universo y evalúa las 14 reglas | archivos en `salidas/` (sección 9) |
+| `python scripts/crear_bd.py` | Crea la base de datos SQLite a partir de `db/esquema.sql` | `db/` |
 | `python -m unittest discover -s tests -v` | Corre las 12 pruebas del universo y las reglas | OK / FAIL por prueba |
 
 Dentro de Docker, los mismos comandos se corren con `docker compose exec app`, por ejemplo: `docker compose exec app python scripts/evaluar.py`.
@@ -79,7 +91,7 @@ Con los datos simulados deben salir estos resultados:
 
 - Pruebas: `Ran 12 tests … OK`.
 - `python scripts/evaluar.py`: **5,563 equipos · 14 reglas · 77,882 evaluaciones**, y los seis chequeos de cobertura en `[OK]`.
-- En la aplicación, la página **Cobertura** con todos los chequeos en OK.
+- En la aplicación, la página **Cobertura** con todos los chequeos en OK y la página **Gráficas** con los KPIs y el mapa.
 
 Si algún chequeo de cobertura falla, `evaluar.py` termina con código de error 1.
 
@@ -87,7 +99,7 @@ Si algún chequeo de cobertura falla, `evaluar.py` termina con código de error 
 
 Los datos reales **nunca** se suben al repositorio ni quedan dentro de la imagen de Docker: `.gitignore` y `.dockerignore` excluyen `datos/reales/`, `uploads/`, `salidas/` y la base de datos.
 
-- **Desde la aplicación (recomendado):** subir el archivo en el Dashboard. Se guarda solo en la carpeta local `uploads/`.
+- **Desde la aplicación (recomendado):** subir el archivo en el Dashboard. Se guarda solo en la carpeta local `uploads/`. El archivo se puede subir tal como se exporta, aunque tenga títulos o filas vacías antes de los encabezados.
 - **Desde la terminal, con Docker:** antes de `docker compose up`, definir `CARPETA_REALES` con la carpeta de la computadora donde está el archivo. Esa carpeta se monta en el contenedor como **solo lectura**, en `datos/reales/`. Después:
   `docker compose exec -e ARCHIVO_DATOS=datos/reales/<archivo> app python scripts/evaluar.py`
 - **Desde la terminal, sin Docker:**
@@ -105,7 +117,7 @@ Los datos reales **nunca** se suben al repositorio ni quedan dentro de la imagen
 ## 10. Cómo funciona
 
 ### 10.1 Lectura y limpieza
-El archivo se lee **todo como texto**, para que no cambie ningún valor. Después se limpia una **copia**: el original nunca se modifica. Se unifican los valores que significan "sin dato" ("No disponible", "No diponible", "Sin dato" y celdas vacías) y se corrigen errores de captura conocidos, como "Iinventario macOS". Los valores imposibles, como "Windows 15", se tratan como sin dato y se reportan como hallazgo.
+El archivo se lee **todo como texto**, para que no cambie ningún valor. Si trae títulos o filas vacías arriba, la herramienta busca sola la fila donde está `EquipoID` (en las primeras 30 filas y en todas las hojas del Excel). Después se limpia una **copia**: el original nunca se modifica. Se unifican los valores que significan "sin dato" ("No disponible", "No diponible", "Sin dato" y celdas vacías) y se corrigen errores de captura conocidos, como "Iinventario macOS". Los valores imposibles, como "Windows 15", se tratan como sin dato y se reportan como hallazgo.
 
 ### 10.2 Universo conciliado
 Hay una fila por `EquipoID`. Si un ID se repite, se evalúan todos sus registros, pero en el universo el equipo cuenta una sola vez, con su estado **más grave**. Cada equipo queda en **un solo** estado de control, así que los porcentajes siempre suman 100%:
@@ -158,7 +170,7 @@ Al final de cada evaluación se comprueba que:
 
 - **Solo lectura:** el código no modifica el archivo original, y en Docker la carpeta de datos reales se monta como solo lectura (`:ro`).
 - **Sin privilegios:** el contenedor corre con un usuario normal (`usuario_app`), no como administrador.
-- **Solo local:** el puerto se publica únicamente en `127.0.0.1`. La aplicación no usa internet, CDN ni servicios externos.
+- **Solo local:** el puerto se publica únicamente en `127.0.0.1`. La aplicación no usa internet, CDN ni servicios externos; Plotly y el mapa están guardados dentro del proyecto.
 - **Nada sensible en el repositorio ni en la imagen:** los datos reales, las cargas, las salidas, la base de datos y los secretos están excluidos en `.gitignore` y `.dockerignore`.
 - **Carga controlada:** solo se aceptan ciertos tipos de archivo, con un máximo de 30 MB y nombre seguro.
 - **Librerías con versión fija** en `requirements.txt`. Antes de cada entrega se revisan vulnerabilidades con `pip-audit -r requirements.txt`.
@@ -168,7 +180,7 @@ Al final de cada evaluación se comprueba que:
 ```
 ├── app.py                       aplicación web (Flask)
 ├── config.py                    rutas y las 25 columnas esperadas
-├── cargar_datos.py              lectura de CSV / Excel como texto
+├── cargar_datos.py              lectura de CSV / Excel como texto, con detección de encabezados
 ├── universo.py                  limpieza y universo conciliado
 ├── reglas.py                    las 14 reglas, evaluación y verificación del 100%
 ├── scripts/
@@ -177,7 +189,8 @@ Al final de cada evaluación se comprueba que:
 │   ├── crear_bd.py
 │   └── evaluar.py
 ├── tests/test_reglas.py         12 pruebas (unittest)
-├── templates/  static/          páginas HTML y estilos
+├── templates/                   páginas HTML (Dashboard, Universo, Reglas, Cobertura, Gráficas)
+├── static/                      estilos, Plotly y mapa (topojson)
 ├── db/esquema.sql               tablas: cargas, equipos, resultados, reportes
 ├── datos/simulados/             datos simulados y cómo se generan
 ├── docs/                        diccionario, modelo de datos, supuestos, stack
@@ -192,18 +205,16 @@ Al final de cada evaluación se comprueba que:
 | Archivo | Contenido |
 |---|---|
 | `docs/diccionario_datos.csv` | Qué significa cada columna |
-| `docs/modelo_datos` | Modelo de la base de datos |
-| `docs/dudas_y_supuestos` | Dudas para FEMSA y supuestos de trabajo |
-| `docs/stack` | Herramientas, versiones y reglas del equipo |
-| `datos/simulados/LEEME_datos_simulados` | Cómo se generan los datos simulados |
+| `docs/modelo_datos.md` | Modelo de la base de datos |
+| `docs/dudas_y_supuestos.md` | Dudas para FEMSA y supuestos de trabajo |
+| `docs/stack.md` | Herramientas, versiones y reglas del equipo |
+| `datos/simulados/LEEME_datos_simulados.md` | Cómo se generan los datos simulados |
 
-## 14. Limitaciones conocidas y pendientes
+## 14. Siguientes pasos
 
-- **Base de datos.** `db/esquema.sql` usa `#` para los comentarios, que SQLite no acepta, así que `scripts/crear_bd.py` y `scripts/evaluar.py --bd` fallan. Por eso todavía no se guarda el historial de cargas ni el hash SHA-256 encadenado que propone el diseño. Se corrige cambiando `#` por `--` en los comentarios del esquema.
-- **Archivos `.xls`.** La aplicación los acepta en el formulario, pero `requirements.txt` no incluye `xlrd`, la librería que pandas necesita para leerlos. Por ahora se recomienda usar `.csv` o `.xlsx`.
-- **Gráficas.** La página de gráficas con KPIs, filtros y mapa por país está en la rama `ceci-entrega5-front` y falta integrarla a `main`.
-- **Supuestos por validar.** Los supuestos de `docs/dudas_y_supuestos` y las severidades de las reglas son una propuesta del equipo y FEMSA tiene que validarlos.
-- **Historial.** La aplicación muestra solo la última evaluación; el historial por corte, las alertas y el plan de remediación están diseñados, pero no implementados.
+- **Supuestos por validar.** Los supuestos de `docs/dudas_y_supuestos.md` y las severidades de las reglas son una propuesta del equipo y FEMSA tiene que validarlos.
+- **Historial y alertas.** La aplicación muestra la última evaluación. Con la base de datos ya se puede guardar cada carga; el siguiente paso es comparar cortes, encadenar el hash SHA-256 de cada carga y generar alertas cuando un equipo deja de estar cifrado.
+- **Reporte firmado y excepciones.** Exportar el dashboard como PDF con firma digital y permitir marcar equipos como excepción autorizada (quién la aprobó y hasta cuándo).
 
 ## Equipo
 
