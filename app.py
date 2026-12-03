@@ -191,6 +191,85 @@ def cobertura():
         universo=resumen.get("universo", {}),
     )
 
+@app.route("/graficas")
+def graficas():
+    df = cargar_universo()
+    if df is None:
+        return render_template("graficas.html", datos=None, filtros={}, total=0, kpis={})
+
+    pais = request.args.get("pais", "")
+    so = request.args.get("so", "")
+    fuente = request.args.get("fuente", "")
+
+    filtros = {
+        "pais": pais,
+        "so": so,
+        "fuente": fuente,
+        "paises": sorted(df["País"].dropna().unique().tolist()),
+        "sistemas": sorted(df["Sistema Operativo"].dropna().unique().tolist()),
+        "fuentes": sorted(df["Fuente de Datos"].dropna().unique().tolist()),
+    }
+
+    if pais:
+        df = df[df["País"] == pais]
+    if so:
+        df = df[df["Sistema Operativo"] == so]
+    if fuente:
+        df = df[df["Fuente de Datos"] == fuente]
+
+    estados = df["estado_control"].value_counts()
+    tabla_pais = pd.crosstab(df["País"], df["estado_control"])
+    tabla_so = pd.crosstab(df["Sistema Operativo"], df["estado_control"])
+
+    resumen = cargar_resumen()
+    reglas = resumen.get("reglas", []) if resumen else []
+
+    datos = {
+        "estados": {
+            "labels": estados.index.tolist(),
+            "values": [int(v) for v in estados.values],
+        },
+        "por_pais": {
+            "paises": tabla_pais.index.tolist(),
+            "estados": {
+                estado: [int(v) for v in tabla_pais[estado]]
+                for estado in tabla_pais.columns
+            },
+        },
+        "por_so": {
+            "sistemas": tabla_so.index.tolist(),
+            "estados": {
+                estado: [int(v) for v in tabla_so[estado]]
+                for estado in tabla_so.columns
+            },
+        },
+        "reglas": {
+            "nombres": [f'{r["regla"]} · {r["nombre_regla"]}' for r in reglas],
+            "Sí": [int(r.get("Sí", 0) or 0) for r in reglas],
+            "No": [int(r.get("No", 0) or 0) for r in reglas],
+            "Sin información": [int(r.get("Sin información", 0) or 0) for r in reglas],
+            "No aplica": [int(r.get("No aplica", 0) or 0) for r in reglas],
+        },
+    }
+    total = len(df)
+    conteo = df["estado_control"].value_counts()
+
+    def pct(n):
+        return round(100 * n / total, 1) if total else 0
+
+    cifrados = (
+        conteo.get("Cifrado fuera de política", 0)
+        + conteo.get("Cifrado, política sin verificar", 0)
+        + conteo.get("Cumple", 0)
+    )
+    kpis = {
+        "total": total,
+        "cifrado": pct(int(cifrados)),
+        "cumple": pct(int(conteo.get("Cumple", 0))),
+        "sin_visibilidad": pct(int(conteo.get("Sin visibilidad", 0))),
+    }
+
+    return render_template("graficas.html", datos=datos, filtros=filtros, total=total, kpis=kpis)
 
 if __name__ == "__main__":
     app.run(debug=True)
